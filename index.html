@@ -492,23 +492,19 @@
         }
 
         function createDefaultPhotos() {
-            const canvas = document.createElement('canvas');
-            canvas.width = 512; canvas.height = 512;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#050505'; ctx.fillRect(0,0,512,512);
-            ctx.strokeStyle = '#eebb66'; ctx.lineWidth = 15; ctx.strokeRect(20,20,472,472);
-            ctx.font = '500 60px Times New Roman'; ctx.fillStyle = '#eebb66';
-            ctx.textAlign = 'center'; 
-            ctx.fillText('JOYEUX', 256, 230);
-            ctx.fillText('NOEL', 256, 300);
-            
-            const tex = new THREE.CanvasTexture(canvas);
-            tex.colorSpace = THREE.SRGBColorSpace;
-            addPhotoToScene(tex);
+            const loader = new THREE.TextureLoader();
+            const files = ["./1000082681.jpg","./1000082682.jpg","./1000082685.jpg","./1000082684.jpg","./1000082683.jpg","./1000082687.jpg","./1000082688.jpg","./1000082689.jpg","./1000082690.jpg"];
+            files.forEach(src => loader.load(src, tex => {
+                tex.colorSpace = THREE.SRGBColorSpace;
+                addPhotoToScene(tex);
+            }, undefined, err => console.warn('Photo unavailable:', src)));
         }
 
         function addPhotoToScene(texture) {
-            const frameGeo = new THREE.BoxGeometry(1.4, 1.4, 0.05);
+            const aspect = texture.image.width / texture.image.height;
+            const w = 1.2 * Math.min(1, aspect);
+            const h = 1.2 * Math.min(1, 1 / aspect);
+            const frameGeo = new THREE.BoxGeometry(w + 0.2, h + 0.2, 0.05);
             const frameMat = new THREE.MeshStandardMaterial({
                 color: CONFIG.colors.champagneGold,
                 metalness: 1.0,
@@ -516,7 +512,7 @@
             });
             const frame = new THREE.Mesh(frameGeo, frameMat);
 
-            const photoGeo = new THREE.PlaneGeometry(1.2, 1.2);
+            const photoGeo = new THREE.PlaneGeometry(w, h);
             const photoMat = new THREE.MeshBasicMaterial({ map: texture });
             const photo = new THREE.Mesh(photoGeo, photoMat);
             photo.position.z = 0.04;
