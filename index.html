@@ -148,6 +148,9 @@
         </div>
     </div>
 
+    <div id="memory-controls" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:100;display:flex;gap:8px;white-space:nowrap;align-items:center;">
+        <button id="memory-prev" class="upload-btn">‹</button><button id="memory-open" class="upload-btn">回忆 0/9</button><button id="memory-next" class="upload-btn">›</button><button id="memory-tree" class="upload-btn">返回树</button>
+    </div>
     <div id="webcam-wrapper">
         <video id="webcam" autoplay playsinline style="display:none;"></video>
         <canvas id="webcam-preview"></canvas>
@@ -225,7 +228,7 @@
             createDefaultPhotos();
             setupPostProcessing();
             setupEvents();
-            await initMediaPipe();
+            initMediaPipe().catch(console.warn);
 
             const loader = document.getElementById('loader');
             loader.style.opacity = 0;
@@ -384,7 +387,8 @@
                 } else if (mode === 'TREE') {
                     this.mesh.rotation.x = THREE.MathUtils.lerp(this.mesh.rotation.x, 0, dt);
                     this.mesh.rotation.z = THREE.MathUtils.lerp(this.mesh.rotation.z, 0, dt);
-                    this.mesh.rotation.y += 0.5 * dt;
+                    if (this.type === 'PHOTO') this.mesh.lookAt(camera.position);
+                    else this.mesh.rotation.y += 0.5 * dt;
                 }
                 
                 if (mode === 'FOCUS' && this.mesh === focusTargetMesh) {
@@ -502,6 +506,12 @@
 
         function addPhotoToScene(texture) {
             const aspect = texture.image.width / texture.image.height;
+            if (Math.max(texture.image.width,texture.image.height)>1600) {
+                const c=document.createElement('canvas'), k=1600/Math.max(texture.image.width,texture.image.height);
+                c.width=Math.round(texture.image.width*k); c.height=Math.round(texture.image.height*k);
+                c.getContext('2d').drawImage(texture.image,0,0,c.width,c.height);
+                texture.dispose(); texture=new THREE.CanvasTexture(c); texture.colorSpace=THREE.SRGBColorSpace;
+            }
             const w = 1.2 * Math.min(1, aspect);
             const h = 1.2 * Math.min(1, 1 / aspect);
             const frameGeo = new THREE.BoxGeometry(w + 0.2, h + 0.2, 0.05);
@@ -513,7 +523,7 @@
             const frame = new THREE.Mesh(frameGeo, frameMat);
 
             const photoGeo = new THREE.PlaneGeometry(w, h);
-            const photoMat = new THREE.MeshBasicMaterial({ map: texture });
+            const photoMat = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
             const photo = new THREE.Mesh(photoGeo, photoMat);
             photo.position.z = 0.04;
 
@@ -521,11 +531,19 @@
             group.add(frame);
             group.add(photo);
             
-            const s = 0.8;
+            const s = 1.45;
             group.scale.set(s,s,s);
             
             photoMeshGroup.add(group);
-            particleSystem.push(new Particle(group, 'PHOTO', false));
+            const p = new Particle(group, 'PHOTO', false);
+            const i = photoMeshGroup.children.length - 1;
+            const t = 0.12 + (i % 9) * 0.075;
+            const angle = i * 2.39996;
+            const radius = CONFIG.particles.treeRadius * (1-t) + 1.2;
+            p.posTree.set(Math.cos(angle)*radius, t*CONFIG.particles.treeHeight-CONFIG.particles.treeHeight/2, Math.sin(angle)*radius);
+            group.position.copy(p.posTree);
+            particleSystem.push(p);
+            document.getElementById('memory-open').textContent = '回忆 '+photoMeshGroup.children.length+'/9';
         }
         
         function handleImageUpload(e) {
@@ -777,6 +795,17 @@
         }
 
         function setupEvents() {
+            const focus = (step) => {
+                const photos = particleSystem.filter(p=>p.type==='PHOTO');
+                if(!photos.length) return;
+                STATE.focusIndex = STATE.focusIndex < 0 ? 0 : (STATE.focusIndex+step+photos.length)%photos.length;
+                STATE.focusTarget=photos[STATE.focusIndex].mesh;
+                STATE.mode='FOCUS'; lastHandMoveTime=performance.now();
+            };
+            document.getElementById('memory-open').onclick=()=>focus(0);
+            document.getElementById('memory-prev').onclick=()=>focus(-1);
+            document.getElementById('memory-next').onclick=()=>focus(1);
+            document.getElementById('memory-tree').onclick=()=>{STATE.mode='TREE';STATE.focusTarget=null;};
             window.addEventListener('resize', () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
